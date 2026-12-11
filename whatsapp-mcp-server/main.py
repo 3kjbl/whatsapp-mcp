@@ -1,3 +1,31 @@
+# Hermes media namespace mapping
+from pathlib import Path
+import shutil
+import uuid
+
+_MEDIA_GUEST = Path('/opt/data/whatsapp-media')
+_MEDIA_HOST = Path('/opt/hermes-olympus/data/whatsapp-media')
+_STORE_HOST = Path('/opt/whatsapp-mcp/app/whatsapp-bridge/store')
+
+def _hermes_media_path(path):
+    guest = Path(path)
+    if not guest.is_absolute() or not guest.is_relative_to(_MEDIA_GUEST):
+        raise ValueError('Coloque o arquivo em /opt/data/whatsapp-media antes de enviá-lo.')
+    target = (_MEDIA_HOST / guest.relative_to(_MEDIA_GUEST)).resolve(strict=True)
+    if not target.is_relative_to(_MEDIA_HOST.resolve()) or not target.is_file():
+        raise ValueError('Arquivo de mídia fora da pasta compartilhada.')
+    return str(target)
+
+def _share_download(path):
+    source = Path(path).resolve(strict=True)
+    if not source.is_relative_to(_STORE_HOST.resolve()) or not source.is_file():
+        raise ValueError('Caminho de mídia recebida inválido.')
+    name = uuid.uuid4().hex + source.suffix
+    target = _MEDIA_HOST / name
+    shutil.copyfile(source, target)
+    target.chmod(0o644)
+    return str(_MEDIA_GUEST / name)
+
 from typing import List, Dict, Any, Optional
 from mcp.server.fastmcp import FastMCP
 from whatsapp import (
@@ -197,6 +225,10 @@ def send_file(recipient: str, media_path: str) -> Dict[str, Any]:
     """
     
     # Call the whatsapp_send_file function
+    try:
+        media_path = _hermes_media_path(media_path)
+    except (ValueError, OSError) as e:
+        return {"success": False, "message": str(e)}
     success, status_message = whatsapp_send_file(recipient, media_path)
     return {
         "success": success,
@@ -215,6 +247,10 @@ def send_audio_message(recipient: str, media_path: str) -> Dict[str, Any]:
     Returns:
         A dictionary containing success status and a status message
     """
+    try:
+        media_path = _hermes_media_path(media_path)
+    except (ValueError, OSError) as e:
+        return {"success": False, "message": str(e)}
     success, status_message = whatsapp_audio_voice_message(recipient, media_path)
     return {
         "success": success,
@@ -235,6 +271,10 @@ def download_media(message_id: str, chat_jid: str) -> Dict[str, Any]:
     file_path = whatsapp_download_media(message_id, chat_jid)
     
     if file_path:
+        try:
+            file_path = _share_download(file_path)
+        except (ValueError, OSError) as e:
+            return {"success": False, "message": str(e)}
         return {
             "success": True,
             "message": "Media downloaded successfully",

@@ -1,3 +1,11 @@
 *.db
 claude_desktop_config.json
 whatsapp.log
+
+# Local WhatsApp sessions, databases and media
+/whatsapp-bridge/store/
+.env
+.env.*
+.venv/
+__pycache__/
+*.pyc
